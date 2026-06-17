@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-select=none">
+<title>Gatito Glotón</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;700&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; }
+
+body {
+    background: #ffeaf2;
+    background: linear-gradient(180deg, #ffffff 0%, #ffdee9 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Quicksand', sans-serif;
+    overflow: hidden;
+}
+
+/* Encabezado estilo imagen */
+.header {
+    text-align: center;
+    margin-bottom: 10px;
+}
+
+.title-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+h1 {
+    color: #ff4d94;
+    font-family: 'Dancing Script', cursive;
+    font-size: 38px;
+    text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+}
+
+.stats {
+    display: flex;
+    justify-content: center;
+    gap: 25px;
+    margin-top: 5px;
+    font-size: 20px;
+    color: #ff4d94;
+}
+
+/* Contenedor del Juego */
+.game-container {
+    position: relative;
+    width: 90vw;
+    max-width: 380px;
+    aspect-ratio: 1/1;
+    background: white;
+    border-radius: 25px;
+    padding: 10px;
+    box-shadow: 0 10px 30px rgba(255, 77, 148, 0.2);
+    border: 5px solid #ff85b3;
+}
+
+canvas {
+    width: 100%;
+    height: 100%;
+    background: #fff5f8;
+    border-radius: 18px;
+    display: block;
+}
+
+/* Controles Glossy (como tu imagen) */
+.controls {
+    display: grid;
+    grid-template-areas: 
+        ". up ."
+        "left down right";
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.btn {
+    width: 75px;
+    height: 60px;
+    background: linear-gradient(180deg, #ff99cc 0%, #ff66a3 100%);
+    border: none;
+    border-radius: 18px;
+    color: white;
+    font-size: 26px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 5px 15px rgba(255, 102, 163, 0.4);
+    transition: all 0.1s;
+}
+
+.btn:active {
+    transform: scale(0.92);
+    filter: brightness(0.9);
+}
+
+#btn-up { grid-area: up; }
+#btn-left { grid-area: left; }
+#btn-down { grid-area: down; }
+#btn-right { grid-area: right; }
+
+#overlay {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(255, 255, 255, 0.85);
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-radius: 20px;
+    z-index: 10;
+}
+
+.retry-btn {
+    padding: 12px 30px;
+    background: #ff4d94;
+    color: white;
+    border: none;
+    border-radius: 25px;
+    font-family: 'Fredoka One', sans-serif;
+    font-size: 18px;
+    margin-top: 15px;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <div class="title-wrap">
+        <span>🐱</span>
+        <h1>Gato Glotón</h1>
+    </div>
+    <div class="stats">
+        <span>🍰 <b id="score">0</b></span>
+        <span>🏆 <b id="best">0</b></span>
+    </div>
+</div>
+
+<div class="game-container">
+    <canvas id="game" width="400" height="400"></canvas>
+    <div id="overlay">
+        <h2 style="color:#ff4d94; font-size: 30px;">¡Miau! 😿</h2>
+        <button class="retry-btn" onclick="reset()">REINTENTAR</button>
+    </div>
+</div>
+
+<div class="controls">
+    <button class="btn" id="btn-up">▲</button>
+    <button class="btn" id="btn-left">◀</button>
+    <button class="btn" id="btn-down">▼</button>
+    <button class="btn" id="btn-right">▶</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const TILE_SIZE = 20;
+const GRID_COUNT = 20;
+
+let snake = [{x:10, y:10}, {x:9, y:10}, {x:8, y:10}];
+let dir = {x:1, y:0};
+let nextDir = {x:1, y:0};
+let foods = [];
+let score = 0;
+let best = localStorage.getItem('best_gato') || 0;
+document.getElementById('best').innerText = best;
+
+let gameOver = false;
+let moveTimer = 0;
+let moveInterval = 140;
+let lastTimestamp = 0;
+
+function spawnFood() {
+    while(foods.length < 3) {
+        let f = {x: Math.floor(Math.random()*GRID_COUNT), y: Math.floor(Math.random()*GRID_COUNT), emoji:'🍰'};
+        if(!snake.some(s => s.x === f.x && s.y === f.y)) foods.push(f);
+    }
+}
+
+function update() {
+    if (gameOver) return;
+    dir = nextDir;
+    const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+    if (head.x < 0 || head.x >= GRID_COUNT || head.y < 0 || head.y >= GRID_COUNT || 
+        snake.some(s => s.x === head.x && s.y === head.y)) {
+        gameOver = true;
+        if(score > best) { best = score; localStorage.setItem('best_gato', best); }
+        document.getElementById('overlay').style.display = 'flex';
+        return;
+    }
+
+    snake.unshift(head);
+    const fIdx = foods.findIndex(f => f.x === head.x && f.y === head.y);
+    if (fIdx !== -1) {
+        score++;
+        document.getElementById('score').innerText = score;
+        foods.splice(fIdx, 1);
+        spawnFood();
+        if (moveInterval > 80) moveInterval -= 2;
+    } else {
+        snake.pop();
+    }
+}
+
+function drawCatHead(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(dir.y, dir.x));
+    const r = TILE_SIZE * 1.1;
+
+    ctx.fillStyle = '#FFB347';
+    // Orejas
+    ctx.beginPath();
+    ctx.moveTo(0, -r*0.8); ctx.lineTo(r, -r*1.2); ctx.lineTo(r*0.5, 0); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -r*0.8); ctx.lineTo(-r, -r*1.2); ctx.lineTo(-r*0.5, 0); ctx.fill();
+    // Cara
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
+    // Ojos
+    ctx.fillStyle = 'white';
+    ctx.beginPath(); ctx.ellipse(r*0.4, -r*0.2, r*0.22, r*0.3, 0, 0, Math.PI*2);
+    ctx.ellipse(-r*0.4, -r*0.2, r*0.22, r*0.3, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#2d3436';
+    ctx.beginPath(); ctx.arc(r*0.45, -r*0.15, r*0.12, 0, Math.PI*2);
+    ctx.arc(-r*0.45, -r*0.15, r*0.12, 0, Math.PI*2); ctx.fill();
+    // Hocico
+    ctx.fillStyle = '#FFF5EE';
+    ctx.beginPath(); ctx.ellipse(0, r*0.3, r*0.5, r*0.4, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#FF85A2'; // Nariz
+    ctx.beginPath(); ctx.arc(0, r*0.15, 3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+}
+
+function loop(ts) {
+    if (!lastTimestamp) lastTimestamp = ts;
+    let dt = ts - lastTimestamp;
+    lastTimestamp = ts;
+
+    if (!gameOver) {
+        moveTimer += dt;
+        if (moveTimer >= moveInterval) {
+            update();
+            moveTimer = 0;
+        }
+    }
+
+    ctx.clearRect(0, 0, 400, 400);
+
+    // Cuadrícula rosa
+    ctx.strokeStyle = '#ffdee9';
+    ctx.lineWidth = 1;
+    for(let i=0; i<=GRID_COUNT; i++) {
+        ctx.beginPath(); ctx.moveTo(i*TILE_SIZE, 0); ctx.lineTo(i*TILE_SIZE, 400); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i*TILE_SIZE); ctx.lineTo(400, i*TILE_SIZE); ctx.stroke();
+    }
+
+    // Comida
+    foods.forEach(f => {
+        ctx.font = '24px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(f.emoji, f.x*TILE_SIZE + TILE_SIZE/2, f.y*TILE_SIZE + TILE_SIZE/2 + Math.sin(ts/150)*4);
+    });
+
+    // Cuerpo
+    if (snake.length > 0) {
+        let progress = moveTimer / moveInterval;
+        ctx.beginPath();
+        ctx.lineWidth = TILE_SIZE * 0.9;
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#FFB347';
+
+        let hX = (snake[0].x + dir.x * progress) * TILE_SIZE + TILE_SIZE/2;
+        let hY = (snake[0].y + dir.y * progress) * TILE_SIZE + TILE_SIZE/2;
+
+        ctx.moveTo(hX, hY);
+        for(let i=0; i<snake.length; i++) {
+            let sx = snake[i].x * TILE_SIZE + TILE_SIZE/2;
+            let sy = snake[i].y * TILE_SIZE + TILE_SIZE/2;
+            if(i>0) {
+                let px = snake[i-1].x * TILE_SIZE + TILE_SIZE/2;
+                let py = snake[i-1].y * TILE_SIZE + TILE_SIZE/2;
+                ctx.lineTo(sx + (px-sx)*progress, sy + (py-sy)*progress);
+            } else {
+                ctx.lineTo(sx, sy);
+            }
+        }
+        ctx.stroke();
+
+        // Rayas (Solo segmentos fijos para evitar la línea extra)
+        ctx.strokeStyle = '#E67E22'; ctx.lineWidth = 3;
+        for(let i=1; i<snake.length-1; i++) {
+            let sx = snake[i].x * TILE_SIZE + TILE_SIZE/2;
+            let sy = snake[i].y * TILE_SIZE + TILE_SIZE/2;
+            ctx.beginPath();
+            if(snake[i-1].x !== snake[i+1].x) { ctx.moveTo(sx, sy-5); ctx.lineTo(sx, sy+5); }
+            else { ctx.moveTo(sx-5, sy); ctx.lineTo(sx+5, sy); }
+            ctx.stroke();
+        }
+        drawCatHead(hX, hY);
+    }
+    requestAnimationFrame(loop);
+}
+
+// Controles
+const setDir = (x, y) => { if(x !== -dir.x || y !== -dir.y) nextDir = {x, y}; };
+document.getElementById('btn-up').onclick = () => setDir(0, -1);
+document.getElementById('btn-down').onclick = () => setDir(0, 1);
+document.getElementById('btn-left').onclick = () => setDir(-1, 0);
+document.getElementById('btn-right').onclick = () => setDir(1, 0);
+
+function reset() {
+    snake = [{x:10, y:10}, {x:9, y:10}, {x:8, y:10}];
+    dir = {x:1, y:0}; nextDir = {x:1, y:0};
+    score = 0; document.getElementById('score').innerText = "0";
+    gameOver = false; document.getElementById('overlay').style.display = 'none';
+    spawnFood();
+}
+
+spawnFood();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
